@@ -18,8 +18,6 @@ Documentation for triggers, running workflow executions
 ## Introduction
 Triggers are the operators used to execute a [workflow](/docs/workflows) automatically. They are connected to a actions within workflows - often the starting node. Triggers usually take an execution argument that will be used to execute the workflow in question.
 
-[Watch the video](https://www.loom.com/embed/9811d94782c249f899703491f286004c)
-
 ### About
 Triggers, along side apps and variables, can be found on the left hand side, in a tab called "Triggers". 
 
