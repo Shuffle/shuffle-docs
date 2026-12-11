@@ -400,6 +400,7 @@ You can create notifications yourself with the Notification Creation API from Sh
 You can ignore/disable a notification by clicking the "Disable" button next to any of them.  
 
 ## Billing
+For plans, how app runs are counted, billing alerts and how to upgrade, see [Pricing and upgrading your plan](billing.md).
 
 ### Onprem Licensing
 Shuffle’s licensing system enables tenants to unlock advanced capabilities designed for production deployments and enterprise grade scalability.
