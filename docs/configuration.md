@@ -14,6 +14,7 @@ Documentation for configuring Shuffle. Most information is related to onprem and
 * [Environment Variables](#environment-variables)
 * [Hybrid Cloud Configuration](#hybrid-cloud-configuration)
   * [Kubernetes runtime](#kubernetes-runtime)
+    * [Shared Memcached and multiple Worker replicas](#shared-memcached-and-multiple-worker-replicas)
 * [Shuffle Scaling](#scaling-shuffle)
 * [Distributed Caching](#distributed-caching)
 * [Kubernetes](#kubernetes)
@@ -732,6 +733,141 @@ minikube ssh -- "curl -fsS http://${MINIKUBE_REGISTRY}/v2/_catalog"
 
 An app Pod with a registry image digest confirms the node could pull that image. To prove that this execution uploaded it, start with an empty registry or compare the registry contents before and after the run.
 
+##### Shared Memcached and multiple Worker replicas
+
+For a Hybrid Kubernetes location with Helm-managed Workers, point Orborus and **every Worker replica** at the same Memcached endpoint. This lets the replicas see the same short-lived execution state and coordinate updates instead of relying on separate in-process caches. Shuffle Cloud still hosts the backend and database; it does not need to connect to the cluster's Memcached Service.
+
+Merge the following into your existing `shuffle-hybrid-values.yaml`. Keep your current location credentials, image pins, registry settings, and resource configuration. **Append** the entries to any existing `extraEnvVars` and `extraDeploy` lists; a second Helm values file replaces lists rather than appending to them. Remove any duplicate `SHUFFLE_MEMCACHED` overrides.
+
+```yaml
+orborus:
+  manageWorkerDeployments: false
+  extraEnvVars:
+    - name: SHUFFLE_MEMCACHED
+      value: shuffle-memcached:11211
+
+worker:
+  enableHelmDeployment: true
+  replicaCount: 2
+  autoscaling:
+    hpa:
+      enabled: false
+  extraEnvVars:
+    - name: SHUFFLE_MEMCACHED
+      value: shuffle-memcached:11211
+
+extraDeploy:
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: shuffle-memcached
+    spec:
+      type: ClusterIP
+      selector:
+        app: shuffle-memcached
+      ports:
+        - name: memcached
+          port: 11211
+          targetPort: memcached
+
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: shuffle-memcached
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: shuffle-memcached
+      template:
+        metadata:
+          labels:
+            app: shuffle-memcached
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 11211
+            runAsGroup: 11211
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: memcached
+              image: docker.io/library/memcached:1.6-alpine # Pin an approved digest in production.
+              args: ["memcached", "-m", "256", "-U", "0"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              ports:
+                - name: memcached
+                  containerPort: 11211
+              readinessProbe:
+                tcpSocket:
+                  port: memcached
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 320Mi
+                limits:
+                  memory: 512Mi
+
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: shuffle-memcached
+    spec:
+      podSelector:
+        matchLabels:
+          app: shuffle-memcached
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: '{{ .Release.Name }}'
+                  app.kubernetes.io/component: orborus
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: '{{ .Release.Name }}'
+                  app.kubernetes.io/name: shuffle-worker
+          ports:
+            - protocol: TCP
+              port: 11211
+```
+
+Keep Memcached internal and at **one replica** in this example. A Service that load-balances across multiple independent Memcached Pods can send reads and writes for the same key to different caches. `Recreate` avoids that overlap during upgrades, but it also means a short cache outage and an empty cache after replacement. This setup is not highly available storage. The example reserves 256 MiB for cached items; leave memory headroom for Memcached itself. The NetworkPolicy requires a network plugin that enforces it. If you restrict egress, allow Orborus and the Workers to reach DNS and this Service on TCP 11211.
+
+For an existing location, apply the shared cache with your current Worker count first and run a smoke test. Then set `worker.replicaCount: 2` and apply it again. Use the same chart version and values as your existing release. Replace the example release and namespace if yours differ:
+
+```bash
+SHUFFLE_CHART_VERSION='<installed-chart-version>'
+
+helm template shuffle-orborus oci://ghcr.io/shuffle/charts/shuffle \
+  --version "$SHUFFLE_CHART_VERSION" --namespace shuffle \
+  --values shuffle-hybrid-values.yaml
+
+helm upgrade shuffle-orborus oci://ghcr.io/shuffle/charts/shuffle \
+  --version "$SHUFFLE_CHART_VERSION" --namespace shuffle \
+  --values shuffle-hybrid-values.yaml --wait --timeout 10m
+```
+
+Check that Memcached has one ready endpoint and that both Workers are ready. Run a test workflow in this Hybrid location and confirm it completes without cache connection errors:
+
+```bash
+kubectl -n shuffle rollout status deploy/shuffle-memcached --timeout=5m
+kubectl -n shuffle get endpointslices -l kubernetes.io/service-name=shuffle-memcached
+kubectl -n shuffle rollout status deploy/shuffle-workers --timeout=5m
+kubectl -n shuffle get deploy shuffle-workers
+kubectl -n shuffle logs -l app.kubernetes.io/name=shuffle-worker \
+  -c worker --since=10m --tail=100 --prefix | grep -i memcache
+```
+
+If you already run a reachable Memcached service, omit the three Memcached `extraDeploy` entries and set both environment values to its address. Scaling Workers does not scale app Pods or increase their memory limits.
+
 ##### Troubleshooting
 
 ###### Execution stays queued
@@ -1010,6 +1146,8 @@ Once you have a scalable version of Shuffle, using Docker Swarm or Kubernetes, i
 - Worker
 
 The database remains the source of truth. Memcached is used for cache keys such as execution data, action results, validation data, health/stat counters and worker coordination. If `SHUFFLE_MEMCACHED` is empty, each service falls back to its own local in-memory cache.
+
+For Helm-managed Workers in Hybrid Kubernetes, see [Shared Memcached and multiple Worker replicas](#shared-memcached-and-multiple-worker-replicas).
 
 To make use of Memcached, start a Memcached service on a host or service network Shuffle can access, then configure each service to use it with `SHUFFLE_MEMCACHED`. The default port is 11211. Here is a quickstart that reserves 1024 Mb of memory:
 ```
