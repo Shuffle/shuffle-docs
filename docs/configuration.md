@@ -19,6 +19,7 @@ Documentation for configuring Shuffle. Most information is related to onprem and
 * [Distributed Caching](#distributed-caching)
 * [Kubernetes](#kubernetes)
 * [Shuffle Apps on Kubernetes](#shuffle-apps-on-kubernetes)
+  * [Increase memory for an OOMKilled app](#increase-memory-for-an-oomkilled-app)
 * [Swarm HAProxy for worker load balancing](#swarm-haproxy-for-worker-load-balancing)
 * [Swarm overlay network encryption](#swarm-overlay-network-encryption)
 * [No Internet Install](#no-internet-install)
@@ -1539,7 +1540,55 @@ Notes:
 - You can override any `app.*` value for a specific app via `apps.<appKey>.*` (for example, `apps.shuffleTools.replicaCount`).
 - Hybrid mode is supported: deploy some apps with Helm while still letting Worker create others on demand.
 
-If you do not want Worker to manage app deployments, set `worker.manageAppDeployments=true`. This removes the required permissions from the Shuffle Worker Kubernetes Service Account and requires you to deploy all apps manually using Helm.
+If you do not want Worker to manage app Deployments, set `worker.manageAppDeployments: false`. This removes its permissions to create and manage app Deployments and Services, so you must deploy all apps you use. Keep it `true` when using the Hybrid Worker image manager, which requires those permissions.
+
+#### Increase memory for an OOMKilled app
+
+First identify the app Deployment and confirm `Last State: Terminated` with `Reason: OOMKilled` for the **app container**. In this example, replace `<app-pod>` and use your release's namespace instead of `shuffle` if it differs:
+
+```bash
+kubectl -n shuffle get deploy,pods -l app.kubernetes.io/name=shuffle-app \
+  -L app.kubernetes.io/managed-by
+kubectl -n shuffle describe pod <app-pod>
+```
+
+Check the container's [memory request and limit](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/). The request affects scheduling; increasing it alone does not change the memory limit. If the app is hitting its limit, increase the limit and set a request that reflects its normal usage. If the Pod is `Pending` with `Insufficient memory`, check node capacity rather than raising the request again. Increasing `worker.resources` or the Worker replica count does not increase the app container's memory.
+
+##### Helm-managed apps
+
+For an app already managed by Helm, override `apps.<appKey>.resources` in the same values file used by your release. For example, to give only Shuffle Tools a 1 GiB memory request and a 2 GiB limit:
+
+```yaml
+apps:
+  enabled: true
+  shuffleTools:
+    enabled: true
+    resources:
+      requests:
+        cpu: 100m
+        memory: 1Gi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+```
+
+These sizes are starting examples, not requirements. Merge into your existing `apps` values and keep the app's current version, image, and any other resource settings you need. Explicit `resources` take precedence over a resource preset. Render and apply the values with your existing Helm or GitOps release, using the same chart version. The other apps keep their own settings.
+
+Do not enable `apps.enabled` just to change the memory of an existing Worker-managed Pod. That doesn't change its resources and may attempt to create resources for the same app. Confirm the workflow is using the Helm-managed Deployment before relying on the override.
+
+##### Apps deployed on demand by Worker
+
+`apps.<appKey>.resources` does not apply to Worker-created Deployments. `app.resources` (or `app.resourcesPreset`) sets the defaults for **all** apps the Worker deploys; existing Deployments may keep their current resources until they are recreated.
+
+For a temporary change to just one Worker-managed app, use [`kubectl set resources`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_set/kubectl_set_resources/) on its exact Deployment and container. This rolls that Deployment, so let in-flight actions finish first. Replace the placeholders with the names from `kubectl describe pod` and the Deployment it belongs to:
+
+```bash
+kubectl -n shuffle set resources deployment/<app-deployment> \
+  --containers=<app-container> --requests=memory=1Gi --limits=memory=2Gi
+kubectl -n shuffle rollout status deployment/<app-deployment> --timeout=5m
+```
+
+Recheck the new Pod's memory values and restart count, then rerun a representative workflow. Watch for new `OOMKilled` events under normal load. A manual change is lost when the Worker creates a new Deployment, for example for a new app version or image digest. For a lasting per-app override, manage the intended app Deployment through Helm and verify that your runtime uses it. If memory keeps growing under steady load, investigate the workload or a possible leak rather than repeatedly increasing the limit.
 
 #### Shuffle App Service Accounts
 By default, apps use a shared `shuffle-app` service account. If you deploy apps with Helm, you can use a dedicated service account per app.
