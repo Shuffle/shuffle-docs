@@ -1,6 +1,6 @@
 # Pricing and upgrading your plan
 
-This page covers the Shuffle plans, how app runs are counted, what you see on your billing page, and how to upgrade.
+This page covers the Shuffle plans, how app runs are counted, what you see on your Billing & Stats page, and how to upgrade.
 
 For the full feature comparison, see the [pricing page](https://shuffler.io/pricing).
 
@@ -8,7 +8,7 @@ For the full feature comparison, see the [pricing page](https://shuffler.io/pric
 * [Plans](#plans)
 * [How app runs are counted](#how-app-runs-are-counted)
 * [What happens when you hit your limit](#what-happens-when-you-hit-your-limit)
-* [Your billing page](#your-billing-page)
+* [Your Billing & Stats page](#your-billing--stats-page)
   * [License card](#license-card)
   * [App runs hard limit](#app-runs-hard-limit)
   * [Billing alerts](#billing-alerts)
@@ -48,7 +48,7 @@ Cloud and self-hosted usage are tracked separately, so app runs on one don't cou
 
 **On Cloud,** usage is tracked automatically. Your total is your parent tenant plus all child tenants plus AI tokens. Stats can be up to 24 hours behind.
 
-**On self-hosted,** app runs are counted on your own instance. To link that usage to your license, turn on SLS (Shuffle Licensing System), which connects your instance to your shuffler.io account. Once SLS is on, the license you bought on shuffler.io activates on your instance, and your on-prem usage shows up on your Cloud billing page under the "On-Prem — SLS" tab. Without SLS, your instance stays on the free Open Source limits. See [Onprem Licensing](tenants.md#onprem-licensing) for setup.
+**On self-hosted,** app runs are counted on your own instance. To link that usage to your license, turn on SLS (Shuffle Licensing System), which connects your instance to your shuffler.io account. Once SLS is on, the license you bought on shuffler.io activates on your instance, and your on-prem usage shows up on your Cloud Billing & Stats page under the "On-Prem — SLS" tab. Without SLS, your instance stays on the free Open Source limits. See [Onprem Licensing](tenants.md#onprem-licensing) for setup.
 
 ## What happens when you hit your limit
 
@@ -59,11 +59,11 @@ If you're not on Enterprise:
 
 To avoid this, set up [billing alerts](#billing-alerts) and upgrade before you run out.
 
-## Your billing page
+## Your Billing & Stats page
 
-Go to **Admin > Billing** to see your license and usage.
+Go to **Admin > Billing & Stats** to see your license and usage.
 
-![Billing page license card](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-license-card-3.png)
+![Billing & Stats license card](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-license-card-3.png)
 
 ### License card
 
@@ -112,18 +112,18 @@ You can also filter by date and switch between Cloud and on-prem usage.
 
 ### Cloud (Scale)
 
-1. Go to **Admin > Billing** and click **Upgrade License**.
+1. Go to **Admin > Billing & Stats** and click **Upgrade License**.
 2. On the pricing page, make sure the **Cloud** tab is selected.
 3. Choose monthly or yearly billing. Yearly is 10% cheaper.
 4. Move the slider on the Scale plan to the number of app runs you need.
 5. Click **Select Plan**. You'll be taken to Stripe to pay.
-6. After you pay, your new limit shows on your billing page.
+6. After you pay, your new limit shows on your Billing & Stats page.
 
 If you aren't logged in when you click Select Plan, you'll be asked to sign up or log in first.
 
 ### Self-hosted (Scale onPrem)
 
-1. Open the [pricing page](https://shuffler.io/pricing) and select the **Self-Hosted** tab. You can also get there with the Upgrade License button on your instance's billing page.
+1. Open the [pricing page](https://shuffler.io/pricing) and select the **Self-Hosted** tab. You can also get there with the Upgrade License button on your instance's Billing & Stats page.
 2. Choose monthly or yearly billing.
 3. Move the slider past 25k to the number of app runs you need, then pay through Stripe.
 4. Make sure SLS is turned on for your instance so the license activates. See [Onprem Licensing](tenants.md#onprem-licensing).
@@ -134,12 +134,12 @@ Click **Contact Us** on the Business or Enterprise plan on the pricing page. Our
 
 ### Already have a paid plan?
 
-On the pricing page, the button on your current plan shows **Manage current plan**. Clicking it opens Stripe, where you can change your plan, update your card or see invoices. You can also get there through **Edit Billing** on your billing page.
+On the pricing page, the button on your current plan shows **Manage current plan**. Clicking it opens Stripe, where you can change your plan, update your card or see invoices. You can also get there through **Edit Billing** on your Billing & Stats page.
 
 ## FAQ
 
 **I hit my app run limit. What now?**
-On Cloud, workflows stop until you upgrade or the month resets. On self-hosted, they slow down to 1 execution per minute. To get going again, upgrade your plan from the billing page.
+On Cloud, workflows stop until you upgrade or the month resets. On self-hosted, they slow down to 1 execution per minute. To get going again, upgrade your plan from the Billing & Stats page.
 
 **Do child tenants share my app runs?**
 Yes. On Cloud, app runs from all child tenants count toward the parent's total.
@@ -151,10 +151,10 @@ No. They're tracked separately.
 On the 1st of every month.
 
 **Can I switch from monthly to yearly?**
-Yes. Go to Edit Billing on your billing page to manage your subscription in Stripe.
+Yes. Go to Edit Billing on your Billing & Stats page to manage your subscription in Stripe.
 
 **How do I get an invoice?**
-Go to Edit Billing on your billing page. Your invoices are in Stripe. If you need a PO or a custom procurement process, contact us.
+Go to Edit Billing on your Billing & Stats page. Your invoices are in Stripe. If you need a PO or a custom procurement process, contact us.
 
 **Who can upgrade the plan?**
-Only admins in your organization can see the billing page and upgrade.
+Only admins in your organization can see the Billing & Stats page and upgrade.
