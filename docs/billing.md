@@ -63,7 +63,7 @@ To avoid this, set up [billing alerts](#billing-alerts) and upgrade before you r
 
 Go to **Admin > Billing** to see your license and usage.
 
-![Billing page license card](ADD_IMAGE_URL_LICENSE_CARD)
+![Billing page license card](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-license-card-3.png)
 
 ### License card
 
@@ -92,7 +92,7 @@ Under **Manage Billing**, you can get an email when your usage reaches a certain
 
 All admins in the tenant get the email. For a parent tenant, the alert is based on the total usage of the parent and all its sub-tenants. For a sub-tenant, it's based on that sub-tenant's usage only.
 
-![Manage Billing](ADD_IMAGE_URL_MANAGE_BILLING)
+![Manage Billing](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-manage-billing.png)
 
 ### Usage and statistics
 
@@ -106,7 +106,7 @@ At the bottom of the page, you can see your usage broken down by tab:
 
 You can also filter by date and switch between Cloud and on-prem usage.
 
-![Usage and Statistics](ADD_IMAGE_URL_USAGE_STATS)
+![Usage and Statistics](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-usage-stats-2.png)
 
 ## How to upgrade
 
