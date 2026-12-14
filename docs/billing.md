@@ -20,16 +20,28 @@ For the full feature comparison, see the [pricing page](https://shuffler.io/pric
 
 Shuffle runs on Cloud (shuffler.io) or on your own infrastructure (self-hosted / onPrem).
 
+### Limits on Free, Open Source and Scale
+
+The free plans and Scale share the same limits, on both Cloud and self-hosted:
+
+- 3 tenants and 1 location
+- Limits on branding
+- A hard limit on app runs. See [What happens when you hit your limit](#what-happens-when-you-hit-your-limit).
+- Documentation and community support
+
+There is no limit on the number of users. Business and Enterprise lift the tenant and location limits.
+
 ### Cloud
 
-- **Scale:** starts free with 2k app runs a month. If you need more, you pick an amount on the slider (10k to 150k) and pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly. The free 2k stays on top of what you buy, so if you pick 20k on the slider you get 22k app runs a month. Scale comes with 3 tenants, 1 location, 15 users, 25 workflows and community support. Scale has a hard limit on app runs. See [What happens when you hit your limit](#what-happens-when-you-hit-your-limit).
+- **Free:** 2k app runs a month.
+- **Scale:** you pick an amount on the slider (10k to 150k) and pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly. The free 2k stays on top of what you buy, so if you pick 20k on the slider you get 22k app runs a month.
 - **Business:** custom pricing. It starts at 300k app runs with a soft limit, and includes unlimited tenants and locations and email support with an SLA. To get started, click Contact Us on the [pricing page](https://shuffler.io/pricing).
 - **Enterprise:** everything in Business, plus on-call support, emergency alerts and professional services. To get started, click Contact Us on the [pricing page](https://shuffler.io/pricing).
 
 ### Self-hosted / onPrem
 
-- **Open Source:** free up to 25k app runs a month, 1 user, community support.
-- **Scale onPrem:** if you move the slider past 25k (50k to 150k), the plan becomes Scale onPrem. You pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly.
+- **Open Source:** free up to 25k app runs a month.
+- **Scale onPrem:** if you move the slider past 25k (50k to 150k), the plan becomes Scale onPrem. You pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly. The free 25k stays on top of what you buy, so if you pick 20k on the slider you get 45k app runs a month.
 - **Business and Enterprise:** same as Cloud, through Contact Us.
 
 ## How app runs are counted
@@ -55,7 +67,7 @@ Cloud and self-hosted usage are tracked separately, so app runs on one don't cou
 If you're not on Enterprise:
 
 - **On Cloud,** workflow executions stop until your limit is raised or the month resets.
-- **On self-hosted,** workflow executions slow down to 1 per minute.
+- **On self-hosted,** workflow executions slow down to 1 per minute until your limit is raised or the month resets.
 
 To avoid this, set up [billing alerts](#billing-alerts) and upgrade before you run out.
 
@@ -104,7 +116,7 @@ At the bottom of the page, you can see your usage broken down by tab:
 - **On-Prem — SLS:** usage from your self-hosted instances, if SLS is turned on
 - **Other Stats:** everything else
 
-You can also filter by date and switch between Cloud and on-prem usage.
+By default the usage view covers the last 3 months, so its total can be higher than the app runs on your license card, which only counts the current month. Use the date filters to narrow it to a single month. You can also switch between Cloud and on-prem usage.
 
 ![Usage and Statistics](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/billing-usage-stats-2.png)
 
@@ -136,10 +148,12 @@ Click **Contact Us** on the Business or Enterprise plan on the pricing page. Our
 
 On the pricing page, the button on your current plan shows **Manage current plan**. Clicking it opens Stripe, where you can change your plan, update your card or see invoices. You can also get there through **Edit Billing** on your Billing & Stats page.
 
+If you already have a Business or Enterprise plan, contact your Shuffle Sales Rep to discuss upgrades.
+
 ## FAQ
 
 **I hit my app run limit. What now?**
-On Cloud, workflows stop until you upgrade or the month resets. On self-hosted, they slow down to 1 execution per minute. To get going again, upgrade your plan from the Billing & Stats page.
+On Cloud, workflows stop until you upgrade or the month resets. On self-hosted, they slow down to 1 execution per minute until you upgrade or the month resets. To get going again, upgrade your plan from the Billing & Stats page.
 
 **Do child tenants share my app runs?**
 Yes. On Cloud, app runs from all child tenants count toward the parent's total.
