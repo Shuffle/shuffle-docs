@@ -52,8 +52,8 @@
     "hash": "98332cd9bcbeffed477a59ba3e24f3f68567f5236fde148f8d803765d0b303d3"
   },
   "docs/tenants.md": {
-    "file_id": "file-T1AmvHNZXRFpqY9QGokRux",
-    "hash": "ad723c785ae172e4abb95df9a5a9d51c21365eeb65b8d0821996dc6e261f95c1"
+    "file_id": "file-5r9NX1ssaGPFYBpqFGc73q",
+    "hash": "11ee5f549b33150fbafcc6c4e829c959b7eb84b0c0ddf1ccd026334839d47e36"
   },
   "docs/onboarding.md": {
     "file_id": "file-JKKfMKwA8QSWkgNYX26xus",
@@ -70,5 +70,9 @@
   "docs/vulnerabilities.md": {
     "file_id": "file-79yUtAafjw2VCVX68BKaUe",
     "hash": "aaa4c8216387d9ea11a5afad9f48329d586e3225b0cef86078b33d2390bc321a"
+  },
+  "docs/billing.md": {
+    "file_id": "file-JvcwMa5sQQ3Ktyn8eezLCg",
+    "hash": "b55b49903f183896b1684977b547a0ead14e0c26bba53f0150a5cdfa8bac143f"
   }
 }
