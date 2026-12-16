@@ -34,7 +34,7 @@ There is no limit on the number of users. Business and Enterprise lift the tenan
 ### Cloud
 
 - **Free:** 2k app runs a month.
-- **Scale:** you pick an amount on the slider (10k to 150k) and pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly. The free 2k stays on top of what you buy, so if you pick 20k on the slider you get 22k app runs a month.
+- **Scale:** you pick an amount on the slider (10k to 150k) and pay by card through Stripe. For current prices, see the [pricing page](https://shuffler.io/pricing). The free 2k stays on top of what you buy, so if you pick 20k on the slider you get 22k app runs a month.
 - **Business & Enterprise:** custom pricing. To get started, click Contact Us on the [pricing page](https://shuffler.io/pricing).
   - **Business:** starts at 300k app runs with a soft limit, and includes unlimited tenants and locations and email support with an SLA.
   - **Enterprise:** everything in Business, plus on-call support, emergency alerts and professional services.
@@ -42,7 +42,7 @@ There is no limit on the number of users. Business and Enterprise lift the tenan
 ### Self-hosted / onPrem
 
 - **Open Source:** free up to 25k app runs a month.
-- **Scale onPrem:** if you move the slider past 25k (50k to 150k), the plan becomes Scale onPrem. You pay by card through Stripe: $32 per 10k app runs a month, or $29 if you pay yearly. The free 25k stays on top of what you buy, so if you pick 20k on the slider you get 45k app runs a month.
+- **Scale onPrem:** if you move the slider past 25k (50k to 150k), the plan becomes Scale onPrem. You pay by card through Stripe. For current prices, see the [pricing page](https://shuffler.io/pricing). The free 25k stays on top of what you buy, so if you pick 20k on the slider you get 45k app runs a month.
 - **Business & Enterprise:** custom pricing, same as Cloud. Click Contact Us on the [pricing page](https://shuffler.io/pricing).
 
 ## How app runs are counted
@@ -127,7 +127,7 @@ By default the usage view covers the last 3 months, so its total can be higher t
 
 1. Go to **Admin > Billing & Stats** and click **Upgrade License**.
 2. On the pricing page, make sure the **Cloud** tab is selected.
-3. Choose monthly or yearly billing. Yearly is 10% cheaper.
+3. Choose monthly or yearly billing.
 4. Move the slider on the Scale plan to the number of app runs you need.
 5. Click **Select Plan**. You'll be taken to Stripe to pay.
 6. After you pay, your new limit shows on your Billing & Stats page.
