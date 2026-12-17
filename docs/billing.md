@@ -67,8 +67,7 @@ Cloud and self-hosted usage are tracked separately, so app runs on one don't cou
 
 If you're not on Enterprise:
 
-- **On Cloud,** workflow executions stop until your limit is raised or the month resets.
-- **On self-hosted,** workflow executions slow down to 1 per minute until your limit is raised or the month resets.
+Workflow executions stop, on both Cloud and self-hosted, until your limit is raised or the month resets.
 
 To avoid this, set up [billing alerts](#billing-alerts) and upgrade before you run out.
 
@@ -97,7 +96,9 @@ It also has these buttons:
 
 Below the license card you can set your own hard limit on app runs. This is useful if you want to cap usage below your plan limit. When the hard limit is reached, all workflow executions stop until you raise the limit or the month resets.
 
-To set or change it, click the pencil icon next to "App runs hard limit".
+To set or change it, click the pencil icon next to "App runs hard limit", enter the number of app runs, and click **Apply Limit**. Set it to 0 to turn the hard limit off.
+
+![Set App Run Limit](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/set_app_run_limit.png)
 
 ### Billing alerts
 
@@ -132,11 +133,13 @@ By default the usage view covers the last 3 months, so its total can be higher t
 5. Click **Select Plan**. You'll be taken to Stripe to pay.
 6. After you pay, your new limit shows on your Billing & Stats page.
 
+![Pricing page, Scale plan](https://raw.githubusercontent.com/Shuffle/shuffle-docs/master/assets/pricing_page.png)
+
 If you aren't logged in when you click Select Plan, you'll be asked to sign up or log in first.
 
 ### Self-hosted (Scale onPrem)
 
-1. Open the [pricing page](https://shuffler.io/pricing) and select the **Self-Hosted** tab. You can also get there with the Upgrade License button on your instance's Billing & Stats page.
+1. Open the [pricing page](https://shuffler.io/pricing) and select the **onPrem** tab. You can also get there with the Upgrade License button on your instance's Billing & Stats page.
 2. Choose monthly or yearly billing.
 3. Move the slider past 25k to the number of app runs you need, then pay through Stripe.
 4. Make sure SLS is turned on for your instance so the license activates. See [Onprem Licensing](tenants.md#onprem-licensing).
@@ -154,7 +157,7 @@ If you already have a Business or Enterprise plan, contact your Shuffle Sales Re
 ## FAQ
 
 **I hit my app run limit. What now?**
-On Cloud, workflows stop until you upgrade or the month resets. On self-hosted, they slow down to 1 execution per minute until you upgrade or the month resets. To get going again, upgrade your plan from the Billing & Stats page.
+Workflows stop, on both Cloud and self-hosted, until you upgrade or the month resets. To get going again, upgrade your plan from the Billing & Stats page.
 
 **Do child tenants share my app runs?**
 Yes. On Cloud, app runs from all child tenants count toward the parent's total.
