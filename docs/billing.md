@@ -61,7 +61,7 @@ Cloud and self-hosted usage are tracked separately, so app runs on one don't cou
 
 **On Cloud,** usage is tracked automatically. Your total is your parent tenant plus all child tenants plus AI tokens. Stats can be up to 24 hours behind.
 
-**On self-hosted,** app runs are counted on your own instance. To link that usage to your license, turn on SLS (Shuffle Licensing System), which connects your instance to your shuffler.io account. Once SLS is on, the license you bought on shuffler.io activates on your instance, and your on-prem usage shows up on your Cloud Billing & Stats page under the "On-Prem — SLS" tab. Without SLS, your instance stays on the free Open Source limits. See [Onprem Licensing](tenants.md#onprem-licensing) for setup.
+**On self-hosted,** app runs are counted on your own instance. To link that usage to your license, turn on SLS (Shuffle Licensing System), which connects your instance to your shuffler.io account. Once SLS is on, the license you bought on shuffler.io activates on your instance, and your on-prem usage shows up on your Cloud Billing & Stats page under the "On-Prem — SLS" tab. Without SLS, your instance stays on the free Open Source limits. See [Onprem Licensing](/docs/tenants#onprem-licensing) for setup.
 
 ## What happens when you hit your limit
 
@@ -142,7 +142,7 @@ If you aren't logged in when you click Select Plan, you'll be asked to sign up o
 1. Open the [pricing page](https://shuffler.io/pricing) and select the **onPrem** tab. You can also get there with the Upgrade License button on your instance's Billing & Stats page.
 2. Choose monthly or yearly billing.
 3. Move the slider past 25k to the number of app runs you need, then pay through Stripe.
-4. Make sure SLS is turned on for your instance so the license activates. See [Onprem Licensing](tenants.md#onprem-licensing).
+4. Make sure SLS is turned on for your instance so the license activates. See [Onprem Licensing](/docs/tenants#onprem-licensing).
 
 ### Business or Enterprise
 
