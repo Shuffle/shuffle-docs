@@ -2,6 +2,8 @@
 
 With AI becoming increasingly cheap and useful, Shuffle provides an AI framework built from the ground up to be controllable and transparent. Whether you are generating workflows, [running investigations](https://shuffle.security/incidents), or connecting your private tools to ChatGPT and Claude via the Model Context Protocol (MCP), Shuffle gives you full control over your models, prompts, data residency, and execution boundaries.
 
+To connect ChatGPT, Claude or Cursor to every app in Shuffle with one URL, see [Model Context Protocol (MCP) & External Clients](#model-context-protocol-mcp--external-clients).
+
 <!-- component:mcp-setup -->
 
 Shuffle's AI buildout is primarily based on LLMs, and all LLM-related functionality passes through the [RunAiQuery() function, which you can look into here](https://github.com/Shuffle/shuffle-shared/blob/45a3e0a0018b767e9591d2f916ee004288bbd4a7/ai.go#L15631).
@@ -77,7 +79,7 @@ When you open [`/agents`](/agents) (or open an agent drawer on an alert or incid
 
 | Button | Where it is | What it does | Example |
 |---|---|---|---|
-| Skill | Floating chip above the prompt | Loads a pre-tuned system prompt and locks in the right tools for a discipline (like incident triage). | Pick `Incident Response` to triage an observable with `shuffle_incidents`. |
+| Skill | Floating chip above the prompt | Loads a pre-tuned system prompt and locks in the right tools for a discipline (like incident triage). | Pick `Incident Handler` to triage an observable with `shuffle_incidents`. |
 | Tools | Bottom toolbar (`+ Tools` & chips) | Picks which apps the agent can call. Stops it from calling tools you do not want it to touch. | Pick `virustotal` and `jira` so it can only look up IPs and open tickets. |
 | LLM | Bottom toolbar (provider name) | Switches between Shuffle AI cloud credits, your own API key, or a local model (Ollama / LM Studio). | Switch to on-prem Ollama `llama3.3` if alert data cannot leave your network. |
 | Attachments | Paperclip | Attach up to 3 images or screenshots for vision models. | Paste an alert screenshot or network map to extract IOCs. |
@@ -87,7 +89,7 @@ When you open [`/agents`](/agents) (or open an agent drawer on an alert or incid
 <img width="720" height="856" alt="Using skills with Shuffle agents" src="https://github.com/user-attachments/assets/808c48f4-65da-4b49-b842-227f32232162" />
 
 #### Skills
-Pick a discipline (like `Incident Response`, `Build Workflow`, `Computer Use`, or `Vulnerability Management`):
+Pick a discipline. For now the skill picker on [`/agents`](/agents) shows three skills, all in beta: **Build Workflow**, **Incident Handler** and **Vulnerability Agent**. More skills are coming soon. Older skill names, such as `incident-response` and `build-workflows`, still work as aliases (see [Predefined Agent Skills](#predefined-agent-skills)):
 * It gives the agent a focused system prompt instead of a generic chat prompt.
 * It automatically locks in required apps (like `shuffle_incidents` for incident response) so they cannot be removed by accident.
 * It fills in a clean starter prompt for that task.
@@ -99,6 +101,7 @@ By default, the agent only gets the tools you attach to the prompt. This keeps c
 * **Credentials**: If an app needs an API key, the chip will show a warning. Click it to set up credentials in the side drawer without losing what you typed.
 * **Add a new tool on the spot**: If you need an API that is not in Shuffle yet, hit **Add App** and paste the documentation URL. Shuffle builds the OpenAPI spec and MCP tool on the spot in about 15 seconds (see [Adding new MCP tools](#adding-new-mcp-tools-and-generating-them-on-the-fly)).
 * **Remove tools**: Hover over any tool chip and click the remove mark.
+* **Approvals**: Picking a tool doesn't approve it. The agent still asks before it reads your data or changes anything (see [Approvals](#approvals)).
 
 #### LLM
 You can switch the model running your agent at any time:
@@ -124,21 +127,21 @@ If you want an agent prompt to run repeatedly instead of just once (like checkin
 
 When you run an agent in Shuffle (from [`/agents`](/agents), inside a workflow node, or via the API), it executes an autonomous decision loop implemented in Shuffle's [open source execution engine (HandleAiAgentExecutionStart)](https://github.com/Shuffle/shuffle-shared/blob/b025888532cdc1b621ff78d9c5d417b0121582e9/ai.go#L8340).
 
-1. **Tool Discovery**: Shuffle inspects the permitted apps and translates them into standardized MCP tool definitions with schemas and parameter validations.
+1. **Tool Discovery**: The agent doesn't get the full schema of every tool up front. It searches the action catalog (`get_search_actions`) for what it needs, then loads the details of one action with `get_action`. This keeps the context small, even with thousands of apps.
 2. **Planning & Decisions**: The agent breaks your objective into an ordered array of **Decisions** (`AgentDecision`). Each decision encapsulates:
    - `tool`: The app to call (e.g. `virustotal`, `jira`, `slack`).
    - `action`: The exact action within that app (e.g. `get_ip_report`, `create_ticket`).
    - `fields`: Key-value parameters passed to the action.
    - `confidence`: Confidence score (0.0 to 1.0) for the selected action.
    - `reason`: A concise natural language explanation of why this step was selected.
-   - `approval_required`: Flags whether human authorization is required before execution.
+   - `approval_required`: Set by Shuffle, not by the model. Shuffle ignores and strips any approval the model tries to set itself. See [Approvals](#approvals).
    - `data_filter`: Field-level extraction rules to keep context windows compact and cost-effective.
 3. **Execution**: Shuffle executes decisions sequentially. Calls are executed either directly against third-party APIs (`execution_mode: "direct"`) or normalized through Schemaless (`execution_mode: "singul"`). The core execution structures are defined in [`shuffle-shared`](https://github.com/shuffle/shuffle-shared).
-4. **Context Update**: The filtered response from each tool feeds back into the agent's working memory to evaluate progress.
+4. **Context Update**: The filtered response from each tool feeds back into the agent's working memory to evaluate progress. In longer chats, older results are trimmed for the model on every turn: about 16,000 characters for the latest step, 6,000 for each of the 2 steps before it, and 1,200 for anything older. The full output is always kept in the run.
 5. **Completion or Pause**:
    - If the task is fulfilled, the agent emits a `finish` decision and renders the final summary.
    - If the agent needs missing details, it emits an `ask` decision and pauses in `WAITING` status.
-   - If a step is flagged with `approval_required: true`, the run pauses until confirmed by an operator.
+   - If a step needs approval, the run pauses until an operator approves or denies it. See [Approvals](#approvals).
 
 #### The Agent Decision structure
 Under the hood, every step the agent plans follows this JSON schema:
@@ -153,7 +156,6 @@ Under the hood, every step the agent plans follows this JSON schema:
   ],
   "reason": "Check reputation of the suspicious IP extracted from the alert",
   "confidence": 0.95,
-  "approval_required": false,
   "data_filter": "last_analysis_stats"
 }
 ```
@@ -170,39 +172,34 @@ Shuffle includes a persistent, context-aware **Ask AI** assistant available acro
 
 ### Predefined Agent Skills
 
-Agent Skills are specialized capability bundles that combine specific tools, prompt seeds, and domain-tailored reasoning strategies.
+Agent Skills are specialized playbooks that combine specific tools with domain-tailored instructions. Shuffle provides these built-in skills out of the box. The skill picker on `/agents` currently shows **Build Workflow**, **Incident Handler** and **Vulnerability Agent** (all beta). Computer Use is coming soon:
 
-Shuffle provides built-in predefined skills out of the box:
+| Skill | Shown in `/agents` as | Used by / aliases | Apps it covers | What it does |
+|---|---|---|---|---|
+| `workflow-builder` | Build Workflow (beta) | `workflow-builder`, `edit-workflow`, `build-workflows`, `workflow-edit` | `Shuffle_Workflows_Builder` | Builds and fixes workflows one node at a time, tested on real data |
+| `incident-handler` | Incident Handler (beta) | `incident-handler`, `incident-response` | `shuffle_incidents` | Triage. Resolves benign alerts itself, and acts as an analyst copilot for real threats |
+| `vulnerability-management` | Vulnerability Agent (beta) | `vulnerability`, `vulnerability-management`, `vulnerability-agent` | `shuffle_vulnerabilities` | Prioritises by real-world exploitability and gives remediation steps |
+| `computer-use` | Coming soon | `computer-use`, `host-monitor-control` | None listed | Controls a desktop, browser or host with screenshots, commands, mouse and keyboard |
 
-1. **Build Workflow (`build-workflows`)**:
-   - **Role**: Automatically designs, creates, and wires Shuffle workflows from natural language descriptions.
-   - **Required Tools**: `shuffle_workflows_builder`, `shuffle_apps`.
-   - **Default Prompt**: *"Build a Shuffle workflow that..."*
-2. **Incident Handler (`incident-response`)**:
-   - **Role**: Assists in security incident investigations. Automatically extracts observables (IPs, hashes, domains, emails), correlates related alerts across your tenant, analyzes attack scope, and proposes tiered containment options with operator confirmation.
-   - **Required Tools**: `shuffle_incidents`.
-   - **Default Prompt**: *"Investigate this incident and recommend next steps:..."*
-3. **Computer Use (`host-monitor-control`)**:
-   - **Role**: Controls an endpoint or host computer through terminal commands, CLI execution, screenshot capture, and keyboard/mouse interaction for hands-on remediation and guided forensics.
-   - **Required Tools**: `shuffle_host_monitors`.
-   - **Default Prompt**: *"Take control of this host and help me with:..."*
-4. **Vulnerability Management (`vulnerability`)**:
-   - **Role**: Analyzes CVEs in plain language, reviews affected packages and OSV advisory data, and suggests remediation steps.
-   - **Required Tools**: `shuffle_vulnerabilities`, `shuffle_software_and_packages`.
-   - **Default Prompt**: *"Help me review and solve this vulnerability:..."*
-5. **Upcoming Presets**:
-   - **Support Agent (`support`)**: Navigates platform settings, runs connectivity diagnostics, and answers operational questions.
-   - **Detection Agent (`detection`)**: Drafts and tunes Sigma detection rules and pipelines to minimize false positives.
-   - **Handle Notifications (`handle-notifications`)**: Automates incoming incident triage, enrichment, and rule-based escalation.
+The old names (`build-workflows`, `incident-response`, `host-monitor-control`, `vulnerability`) keep working as aliases, so existing agents and prompts don't break.
 
-### Adding your own Skill
+- **Skills are playbooks:** Each skill is a `SKILL.md` file. Some, like `workflow-builder`, also have reference files that load only when they're needed.
+- **Agents read the skill first:** When an agent or MCP client finds an app that has a skill, it's told to read that skill before it starts.
+- **Skills as MCP prompts:** MCP clients get the skills as **MCP prompts** (`prompts/list` and `prompts/get`). Some clients, such as Claude Code, show them as slash commands.
 
-In Shuffle, **every app is an MCP tool**. This architecture makes creating custom skills straightforward:
+Upcoming presets:
+- **Support Agent (`support`)**: Navigates platform settings, runs connectivity diagnostics, and answers operational questions.
+- **Detection Agent (`detection`)**: Drafts and tunes Sigma detection rules and pipelines to minimize false positives.
+- **Handle Notifications (`handle-notifications`)**: Automates incoming incident triage, enrichment, and rule-based escalation.
+
+### Using your own apps with an agent
+
+The built-in skills ship with Shuffle. Your own integrations don't need a skill to be useful, because **every app is a tool**:
 
 1. **Create an App or Playbook**: Any integration in Shuffle, custom Python script, or sub-workflow can be exposed as an agent capability.
-2. **Define the Skill Scope**: In the Agents interface or via API, combine your custom apps with a specialized system prompt, required tools, and default arguments.
-3. **Lock Required Tools**: Mark critical tools as required so they remain locked to the skill during execution.
-4. **Deploy**: Once created, custom skills can be triggered manually in `/agents`, invoked automatically via incoming webhooks, or scheduled to run as background monitors.
+2. **Attach it as a tool**: In [`/agents`](/agents), click `+ Tools` and add your app. The agent can then search for and use its actions.
+3. **Use it in a workflow**: Add the app under **Allowed MCPs** on the AI Agent node (see [Using Agents in Workflows](#using-agents-in-workflows)). Adding it doesn't approve it: the agent still asks before it reads or changes data, so an unattended run waits at that step until someone approves it.
+4. **Deploy**: Run it manually in `/agents`, trigger it from an incoming webhook, or schedule it to run as a background monitor.
 
 ## Debugging, Control & Transparency
 
@@ -370,8 +367,64 @@ Shuffle gives operators granular governance over how agents deliberate and act:
   - `medium`: Default balanced mode for incident triage and investigation.
   - `high`: Deep recursive planning that cross-references multiple data sources and tests intermediate hypotheses.
 - **Clarifying Questions**: When input data is ambiguous or required parameters are missing, the agent emits an `ask` decision, pauses in `WAITING` status, and presents a structured question.
-- **Action Approvals**: Dangerous or state-changing actions (such as firewall rule blocks or endpoint isolation) can be flagged with `approval_required: true`. The agent pauses execution until an authorized analyst reviews the proposed payload and clicks approve.
+- **Action Approvals**: Before the agent reads your data or changes anything, Shuffle pauses the run and asks you to approve it. See [Approvals](#approvals).
 - **Continuations**: After an execution finishes, operators can type follow-up questions or corrective prompts in the continuation field to keep the conversation going without losing state.
+
+### Approvals
+
+**Shuffle decides what needs approval, not the model.** The agent can't approve its own steps. If the model tries to grant itself an approval, Shuffle removes it and still asks you.
+
+When a step needs approval, the run pauses and shows an approval card with the action, the data it will send, and what your approval covers. Pick **Allow for this chat** or **Deny**.
+
+![Shuffle Agent asking for approval before creating a Datadog notebook](https://github.com/shuffle/shuffle-docs/blob/master/assets/shuffle_agent_approval.png?raw=true)
+
+#### What gets asked, and what one approval covers
+
+| Step type | Asks? | One approval covers |
+|---|---|---|
+| Building or editing workflows | No | Nothing to approve. Edits are drafts until saved. |
+| Shuffle's own apps (incidents, vulnerabilities, files) | Writes run, deletes ask | For deletes, that one call |
+| Reading an app | Yes | Reading that app with that account, for the rest of the chat |
+| Changing data in an app | Yes | That action, with that account, on those same targets, for the rest of the chat. It also covers reading that app. |
+| Deleting | Always | That one call only |
+| Running Python (`execute_python`) | Yes | That exact code. Any change asks again. |
+| HTTP requests | Yes | That method and URL, for the rest of the chat |
+| Running a workflow | Yes | Re-runs while the workflow's data-changing steps stay the same |
+| Actions Shuffle knows nothing about | Yes | That exact call only |
+
+#### How targets work
+
+An approval for a change is tied to its **targets**. Shuffle takes the targets from the path and query parameters, and from body fields such as `channel`, `to`, `project`, `repo` and `database`, plus any field whose name ends in `id` or `ids`. Email recipients are read even from raw Gmail messages.
+
+So approving "update ticket A" doesn't approve "update ticket B", because the ticket ID is a target.
+
+When an action has no target fields, the approval card says **"to any target"**. For example, creating a Datadog notebook has no target, so one approval covers creating any notebook for the rest of that chat.
+
+#### If you deny a step
+
+The agent is told not to retry it or do the same thing another way. That step is refused for the rest of the chat.
+
+#### If a step timed out
+
+If the last attempt of an approved step timed out, Shuffle asks again, even though the step was approved before. The approval card warns: *"The last attempt timed out and may have gone through. Check before approving."* Check the target app before you approve again.
+
+#### Adding an app doesn't approve it
+
+Adding an app as a tool on [`/agents`](/agents), or under **Allowed MCPs** on the AI Agent node, makes it available to the agent. It doesn't approve anything: the agent still asks for approval following the rules above.
+
+### How Shuffle decides if an action reads, writes or deletes
+
+Both approvals and MCP confirmations depend on how an action is labelled. Shuffle decides in this order:
+
+1. `x-shuffle-safety: read | write | destructive` on the operation in the app's OpenAPI spec.
+2. Shuffle's reviewed list, which is checked by hand.
+3. The HTTP method. `GET` and `HEAD` count as reads, `DELETE` counts as a delete, and everything else, including `POST`, counts as a write.
+
+After that, the action's name can only make the result stricter, never lower it: a removal verb makes it a delete, and a change verb turns a read into a write.
+
+**To fix a wrong label,** add `x-shuffle-safety` to the operation in the app's OpenAPI spec. For example, mark a `POST` that only searches or compares data as `read`.
+
+**Hidden parameters:** some parameters are filled in from your saved credentials or by Shuffle, and are never set by the AI: `apikey`, `api_key`, `url`, `access_token`, `username_basic`, `password_basic`, `authorization`, `headers`, `queries`, `ssl_verify` and `to_file`.
 
 ### Programmatic Debugging via API
 
@@ -419,19 +472,74 @@ curl -s -X GET "https://shuffler.io/api/v1/streams/results?execution_id=c1a2b3d4
 
 ## Model Context Protocol (MCP) & External Clients
 
-The Model Context Protocol (MCP) standardizes how AI models discover and execute tools. In Shuffle, **every single app in the catalog is an MCP server**, enabling seamless interoperability with internal agents as well as external AI platforms like ChatGPT and Claude.
+The Model Context Protocol (MCP) standardizes how AI models discover and execute tools. In Shuffle, **every app in your catalog is available over MCP** through one URL, enabling seamless interoperability with internal agents as well as external AI platforms like ChatGPT, Claude and Cursor.
 
 <!-- component:try-mcp app="Shuffle Tools" -->
 
-### Every App is an MCP Endpoint
+### One URL for every app
 
-You can interact with Shuffle tools using the standard MCP specification:
-- **Global MCP Endpoint**: `POST /api/v1/mcp` allows calling any tool across your tenant using the standard `tools/call` and `tools/list` JSON-RPC methods.
-- **Single App MCP Endpoint**: `GET / POST /api/v1/apps/{app_id}/mcp` scopes interactions exclusively to the actions of a single app.
+Your own AI does the work itself, step by step, in your chat. Add your region's URL as a custom connector in your AI client and sign in with Shuffle:
+
+| Region | URL |
+|---|---|
+| Global / UK | `https://shuffler.io/api/v1/mcp` |
+| Europe | `https://frankfurt.shuffler.io/api/v1/mcp` |
+| Australia | `https://au.shuffler.io/api/v1/mcp` |
+| Canada | `https://ca.shuffler.io/api/v1/mcp` |
+
+This one endpoint covers all your apps, including any app you connect later. The older per-app endpoints (`/api/v1/apps/{app_id}/mcp`) still work for existing setups, but new setups should use the single URL.
+
+#### The four tools
+
+The server exposes exactly four tools. Your AI asks Shuffle what it needs, then pulls the details of only the action it picked, so the AI's context stays small whether you've connected 3 apps or 300.
+
+| Tool | What it does |
+|---|---|
+| `search` | With no arguments, lists the apps you can use. With a `query`, finds matching actions ranked across all apps. With only an `app`, lists that app's actions. |
+| `get_action` | Returns one action's exact arguments, its safety level (read, write or delete), whether the app is ready, and a `connect_url` if it isn't. Call it before `read` or `write`. |
+| `read` | Runs actions that only look at data. It refuses anything that isn't a read and tells the client to use `write`. |
+| `write` | Runs everything else. It returns `needs_confirm` for deletes and for any change in a third-party app. The client tells you what will happen, and calls `write` again with `confirm: true` once you agree. |
+
+Shuffle's own features are available through the same four tools: workflows and the workflow builder, incidents, vulnerabilities, files, users and orgs.
+
+#### Optional arguments
+
+- `environment`: Runs the action on a named on-prem Orborus environment, so data that has to stay on-prem stays on-prem. An unknown name fails and lists the available environments.
+- `auth_id`: Picks one of several saved credentials for the same app, such as prod and staging Jira. It's checked against your org and the app.
+
+#### Results
+
+- Results from third-party apps are capped at 60,000 characters. When a result is cut, it includes a `truncated` note telling the client to narrow the request.
+- A `needs_confirm` result is not marked as an error.
+- Items the AI creates, like a workflow or an incident, can come back with a resource link, if their app supports it.
+
+#### Apps that aren't connected
+
+If an app has `ready: false`, the result includes a `connect_url`. You connect the app and add its credentials in Shuffle yourself. The AI can't do that for you.
+
+#### Who the AI acts as
+
+Every call runs as you, in your active Shuffle org. The OAuth connection's limits on apps and tools are checked on every `read` and `write` call. If the connection isn't allowed to use an app or tool, the call fails with "This connection isn't allowed to use X". MCP calls can't switch orgs yet.
+
+#### Reads, writes and approvals
+
+Over MCP, reads run right away. Writes and deletes only run once they're confirmed. The [Shuffle Agent](#approvals) works differently: it also asks before reads, once per account per chat.
+
+#### Skills as MCP prompts
+
+MCP clients get Shuffle's [skills](#predefined-agent-skills) as MCP prompts (`prompts/list` and `prompts/get`), and some clients, such as Claude Code, show them as slash commands.
+
+#### Example prompts
+
+- "What apps can I use through Shuffle?"
+- "List my 10 most recently edited workflows and the apps they use."
+- "Check 185.220.101.1 in AbuseIPDB through Shuffle."
+
+![Listing recent workflows and the apps they use through Shuffle MCP](https://github.com/shuffle/shuffle-docs/blob/master/assets/shuffle_mcp_list_workflows.png?raw=true)
 
 ### Adding new MCP tools (and generating them on the fly)
 
-In Shuffle, every app is an MCP tool. If an integration exists in your tenant, it is already an MCP server that your agents (and external clients like Claude or ChatGPT) can use.
+In Shuffle, every app is an MCP tool. If an integration exists in your tenant, your agents (and external clients like Claude or ChatGPT) can already find and use it.
 
 When you need an integration that is not in Shuffle yet, you don't have to write Python wrappers, build Docker images, or wait for someone else to build it. You can add or generate them in three ways:
 
@@ -463,7 +571,7 @@ If you need to query an internal database, run an SSH command, or parse a propri
 2. Define your actions and write your Python code in the execution block.
 3. Save the app.
 
-Because every Shuffle app gets an MCP endpoint automatically, your Python code is immediately callable by agents on [`/agents`](/agents) and externally through `POST /api/v1/apps/{app_id}/mcp`.
+Because every Shuffle app is available over MCP automatically, your Python code is immediately callable by agents on [`/agents`](/agents) and externally through the `search`, `get_action`, `read` and `write` tools on `/api/v1/mcp`.
 
 ### How OAuth2 Authentication Works
 
@@ -473,8 +581,8 @@ Shuffle provides a full-featured OAuth 2.0 Authorization Code flow with PKCE (`c
 External AI (ChatGPT / Claude)             Shuffle OAuth Server                Your Tenant Tools
            │                                        │                                  │
            │ ── 1. Redirect to /oauth/authorize ──> │                                  │
-           │                                        │ (Prompt user: Select Org,        │
-           │                                        │  Review Granular Scopes)         │
+           │                                        │ (User signs in to Shuffle        │
+           │                                        │  with email and password)        │
            │ <── 2. Return Authorization Code ───── │                                  │
            │                                        │                                  │
            │ ── 3. Exchange Code for Token ───────> │                                  │
@@ -483,57 +591,39 @@ External AI (ChatGPT / Claude)             Shuffle OAuth Server                Y
            │ ── 5. Standard MCP tools/call (Bearer Token) ───────────────────────────> │
 ```
 
-- **Granular Scopes**: Permissions are strictly scoped. Users can grant or restrict access to specific capabilities:
-  - `mcps:read`: Discover and inspect available MCP servers and tool definitions.
-  - `mcps:execute` / `tools:call`: Execute tools and functions.
-  - `apps:execute`: Trigger third-party app actions (Jira, Slack, CrowdStrike, etc.).
-  - `workflows:run`: Execute automated security workflows and playbooks.
-  - `incidents:read` / `incidents:write`: Query and update incident cases.
-- **Centralized Multi-App Gateway**: Unlike standard MCP setups where an external LLM must connect to dozens of separate servers, Shuffle functions as a centralized gateway. A single OAuth connection grants the external model secure, audited access to thousands of enterprise tools.
-
-<!-- TODO: Screenshot Needed: MCP App & Tools Authorization View
-- Route / UI Location: /oauth/authorize (or /settings/mcp / Agent drawer tools tab)
-- What to capture: The MCP authorization dialog showing requested granular scopes (mcps:read, apps:execute, workflows:run) and connected enterprise tools.
-- Recommended filename: assets/ai-mcp-tools-configuration.png
-- Inject syntax: ![MCP App & Tools Configuration](https://raw.githubusercontent.com/Shuffle/Shuffle-docs/master/assets/ai-mcp-tools-configuration.png)
--->
-
-### Using Shuffle from ChatGPT
-
-You can connect ChatGPT directly to any Shuffle MCP server or workflow agent:
-1. Go to [https://chatgpt.com/plugins](https://chatgpt.com/plugins).
-2. Click **Add > Add custom MCP server** in the top-right corner.
-3. Enter a **Name** (e.g. `Shuffle Workflow Builder` or `Shuffle Wazuh`) and the **MCP server URL** (e.g. `https://shuffler.io/api/v1/agent/workflow-edit` or `https://shuffler.io/api/v1/apps/Wazuh/mcp`).
-4. Click **Create as plugin**.
-5. Log in with Shuffle and start using it in your chats.
+- **Sign in with your Shuffle account**: When you add Shuffle to your AI client, it opens Shuffle's login page. Sign in with your Shuffle email and password. You don't paste an API key into the AI client.
+- **Your access, nothing more**: The connection acts as your Shuffle user, so the AI can only do what your user can do.
+- **Centralized Multi-App Gateway**: Unlike standard MCP setups where an external LLM must connect to dozens of separate servers, Shuffle functions as a centralized gateway. A single sign-in gives your AI client access to every app you've connected in Shuffle.
 
 ### Using Shuffle from Claude
-
-You can connect Claude.ai directly to Shuffle via custom MCP connectors, or configure Claude Desktop locally:
 
 **Claude.ai (Web & Desktop Connector):**
 1. Go to [https://claude.ai/new#customize/connectors](https://claude.ai/new#customize/connectors).
 2. Click **Add** in the top-right corner and select **Add custom connector**.
-3. Enter a **Name** (e.g. `Shuffle Workflow Builder` or `Shuffle Wazuh`) and the **MCP server URL** (e.g. `https://shuffler.io/api/v1/agent/workflow-edit` or `https://shuffler.io/api/v1/apps/Wazuh/mcp`).
+3. Enter a **Name** (e.g. `Shuffle`) and the **MCP server URL**: `https://shuffler.io/api/v1/mcp` (or your region's URL).
 4. Click **Continue**, log in with Shuffle, and start using it in your chats.
 
-**Claude Desktop (`claude_desktop_config.json`):**
-1. Open your Claude Desktop configuration file (`claude_desktop_config.json`).
-2. Add Shuffle as an MCP server with your API key or OAuth credentials:
-   ```json
-   {
-     "mcpServers": {
-       "shuffle": {
-         "command": "npx",
-         "args": ["-y", "@modelcontextprotocol/server-fetch", "https://shuffler.io/api/v1/mcp"],
-         "env": {
-           "SHUFFLE_API_KEY": "YOUR_SHUFFLE_API_KEY"
-         }
-       }
-     }
-   }
-   ```
-3. Restart Claude Desktop. Claude will discover all permitted Shuffle tools and can invoke them autonomously during analysis.
+Claude Desktop uses the same custom connector, which signs in with OAuth.
+
+**Claude Code:**
+```bash
+claude mcp add --transport http shuffle https://shuffler.io/api/v1/mcp
+```
+
+In the Claude Code extension for VS Code, open **MCP servers**, choose **Add MCP server**, and enter the name `shuffle`, the **HTTP (remote)** transport and the URL `https://shuffler.io/api/v1/mcp`.
+
+### Using Shuffle from ChatGPT, Cursor and other AI clients
+
+Any AI client that supports remote MCP servers can connect to Shuffle. The steps are the same in every client; only where you find the setting is different:
+
+1. Open your client's MCP settings and add a custom MCP server. Some clients call it a connector or a plugin.
+2. Choose the **HTTP** transport. Some clients call it remote or streamable HTTP. Don't choose stdio or the older SSE transport.
+3. Enter a name, such as `shuffle`, and your region's URL, such as `https://shuffler.io/api/v1/mcp` (see the [region table](#one-url-for-every-app)).
+4. Leave any headers or API key fields empty.
+5. Save. Your client opens Shuffle's login page. Sign in with your Shuffle email and password.
+6. To check that it works, ask: *"What apps can I use through Shuffle?"*
+
+![Adding the Shuffle MCP server as an HTTP connector](https://github.com/shuffle/shuffle-docs/blob/master/assets/shuffle_mcp_add_server.png?raw=true)
 
 ---
 
@@ -578,7 +668,7 @@ You can drag and drop AI Agents as native nodes inside any Shuffle workflow canv
 ### 2. Configure the Node
 Click on the node to configure its parameters in the right-hand panel:
 - **Input Prompt (`input`)**: Natural language instructions for the agent. Use workflow variable substitution (e.g. `Investigate alert: $webhook.body.details and check $webhook.body.ip in VirusTotal`).
-- **Allowed MCPs / Apps**: Restrict the agent's tool access to specific apps (e.g. only allow `virustotal` and `jira`).
+- **Allowed MCPs**: Restrict the agent's tool access to specific apps (e.g. only allow `virustotal` and `jira`). Adding an app here doesn't approve it. The agent still asks for approval following the [Approvals](#approvals) rules, so an unattended run that reaches such a step waits until someone approves it.
 - **Reasoning Effort**: Choose between `minimal`, `low`, `medium`, or `high`.
 - **Environment**: Designate execution on Shuffle Cloud or a local on-premises worker.
 
@@ -596,6 +686,12 @@ Shuffle provides natural language workflow generation directly inside the workfl
 - **Describe Your Goal**: Type a natural language description (e.g. *"When a phishing email is reported in Outlook, extract URLs, scan with VirusTotal, and create a Jira ticket if malicious"*).
 - **Flowchart Upload**: Upload an image of an architecture diagram or flowchart. Shuffle's multimodal models parse the nodes and connections to generate the workflow canvas.
 - **Workflow Chat Widget**: Use the inline chat assistant at the bottom of the canvas to make iterative updates (e.g. *"Add a Slack notification after the VirusTotal check"*).
+
+The builder works like this:
+- It's instructed to build one node at a time and test each node on real data.
+- Agent edits stay a draft for up to 24 hours until they're saved.
+- `$references` are made lowercase automatically.
+- Before it finishes, it checks the workflow for hardcoded secrets, missing credentials and broken references.
 
 ---
 
@@ -645,9 +741,11 @@ All AI and Agent features in Shuffle can be accessed programmatically via REST a
 - **[Run an Agent Action](/docs/API#run-an-agent-action)**: `POST /api/v1/agent` — Launches asynchronous agent tasks, returning an `execution_id` and stream authorization.
 - **[Search Agent Executions](/docs/API#search-agent-executions)**: `POST /api/v1/workflows/search?top={n}` — Lists agent workflow executions, trigger sources, and statuses across your tenant.
 - **[Get Execution Results & LLM Traces](/docs/API#get-stream-results)**: `GET /api/v1/streams/results?execution_id={id}` — Streams real-time decision updates and returns complete `llm_requests` and `llm_responses` payloads.
-- **[Run an MCP Action](/docs/API#run-an-mcp-action)**: `POST /api/v1/mcp` — Executes tools synchronously via the standardized MCP `tools/call` method.
-- **[Single App MCP](/docs/API#single-app-mcp)**: `GET / POST /api/v1/apps/{app_id}/mcp` — Scopes MCP interactions to a single tool integration.
-- **[Listing Available Tools](/docs/API#listing-available-tools)**: `POST /api/v1/mcp` (method: `tools/list`) — Returns tool definitions and JSON schemas.
+- **[Run an MCP Action](/docs/API#run-an-mcp-action)**: `POST /api/v1/mcp` — Runs the `search`, `get_action`, `read` and `write` tools via the standardized MCP `tools/call` method.
+- **[Single App MCP (legacy)](/docs/API#single-app-mcp)**: `GET / POST /api/v1/apps/{app_id}/mcp` — Scopes MCP interactions to a single tool integration. New setups should use `/api/v1/mcp`.
+- **[Listing Available Tools](/docs/API#listing-available-tools)**: `POST /api/v1/mcp` (method: `tools/list`) — Returns the four MCP tools and their JSON schemas.
+- **[MCP Prompts](/docs/API#mcp-prompts-skills)**: `POST /api/v1/mcp` (methods: `prompts/list`, `prompts/get`) — Returns Shuffle's skills as MCP prompts.
+- **[Discovery Endpoints](/docs/API#discovery-endpoints)**: REST endpoints for finding actions, skills, workflows and connected apps.
 - **[Chat Completions](/docs/API#chat-completions)**: `POST /api/v1/chat/completions` — Direct OpenAI-compatible chat completions interface powered by Shuffle AI credits or local models.
 - **[Initialize Connection](/docs/API#initialize-mcp-connection)**: `POST /api/v1/mcp` (method: `initialize`) — Performs protocol version handshake.
 - **[Ping MCP Service](/docs/API#ping)**: `POST /api/v1/mcp` (method: `ping`) — Health check validating agent service availability.
@@ -664,7 +762,22 @@ All AI and Agent features in Shuffle can be accessed programmatically via REST a
   - Verify that your firewall allows outbound HTTPS traffic from the backend container to `https://shuffler.io/api/v1`.
 - **OAuth2 Redirect Errors in ChatGPT / Claude**:
   - Ensure the redirect URI configured in ChatGPT or Claude Desktop matches your Shuffle tenant domain exactly.
-  - Confirm that the requested scopes (`mcps:execute`, `tools:call`) have been approved during the authorization prompt.
+  - Make sure you finished signing in on the Shuffle login page your AI client opened, and that you used the URL for your Shuffle region.
+- **MCP Errors and Messages**:
+
+  | Message | What it means |
+  |---|---|
+  | `needs_confirm` / "Not run yet: this changes data in X" | Normal. Approve it in your AI client. |
+  | "X is a write action. Use write." (or "a destructive action") | The client used `read` for something that changes data. |
+  | `ready: false` and a `connect_url` | Connect the app in Shuffle. |
+  | "This connection isn't allowed to use X" | This connection is limited to certain apps or tools. Remove the connector and add it again, or ask your Shuffle admin. |
+  | "Environment X not found. Available: ..." | There's a typo in the on-prem environment name. |
+  | "Credential X is for A, not B" / "not found in this org" | Wrong `auth_id`. |
+  | `truncated` | Narrow the request with filters or limits. |
+  | "The last attempt timed out and may have gone through" | Check the target app before you approve again. |
+  | An app is connected, but calls fail with a missing host or URL | The saved credential has no base URL. Edit the credential and add it. |
+
+  MCP calls run in your active Shuffle org. There's no way to switch orgs over MCP yet.
 - **Multimodal Flowchart Upload Fails**:
   - Image recognition requires a vision-capable model (such as Gemini 2.5/3.0 Flash on Shuffle Cloud, or a vision model like `llava` on local Ollama).
 
