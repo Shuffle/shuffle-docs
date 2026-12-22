@@ -113,40 +113,57 @@ curl https://shuffler.io/api/v1/agent -H "Authorization: Bearer APIKEY" -d '{"me
 ```
 
 ### Run an MCP action
-Runs a task synchronously using chosen tools and waits for the execution to complete. In the output, `result.message` is the raw output from the agent/server. If the execution does not return within 1 minute, use the returned execution_id and authorization to poll for completion.
+`POST /api/v1/mcp` is a standard MCP server (JSON-RPC) with exactly four tools: `search`, `get_action`, `read` and `write`. Your AI client finds an action with `search`, loads its exact arguments with `get_action`, and runs it with `read` (looks at data only) or `write` (everything else). See [Model Context Protocol (MCP) & External Clients](/docs/AI#model-context-protocol-mcp--external-clients) for how the tools behave.
+
+Use the URL for your region: `https://shuffler.io/api/v1/mcp`, `https://frankfurt.shuffler.io/api/v1/mcp`, `https://au.shuffler.io/api/v1/mcp` or `https://ca.shuffler.io/api/v1/mcp`.
 
 Method: POST
 
+**Read example**
 ```bash
-curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"method": "tools/call", "params": {"tool_name": "outlook", "input": {"text": "send me an email with the subject 'hello'"}, "reasoning": "minimal"}}'
+curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"app":"AbuseIPDB_v2","action":"get_check_ip","arguments":{"ipAddress":"185.220.101.1"}}}}'
 ```
 
-**Success response**
+`read` refuses anything that isn't a read, and tells the client to use `write`.
+
+App and action names, such as `AbuseIPDB_v2` and `get_check_ip`, depend on the apps in your org. Use the `search` tool to find the exact names, and `get_action` to find an action's arguments.
+
+**Write example**
+```bash
+curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write","arguments":{"app":"Jira","action":"post_create_issue","arguments":{"body":"{\"fields\":{\"project\":{\"key\":\"SEC\"},\"summary\":\"Investigate alert\",\"issuetype\":{\"name\":\"Task\"}}}"}}}}'
+```
+
+Deletes, and any change in a third-party app, return `needs_confirm` instead of running. The response isn't marked as an error (`isError` is `false`). Tell the user what will happen, then call `write` again with `"confirm": true` once they agree.
+
+**`needs_confirm` response**
+
+The details are a JSON string inside `result.content[0].text`:
 ```json
 {
   "jsonrpc": "2.0",
+  "id": 2,
   "result": {
-    "allowed_actions": [
-      ""
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"success\":false,\"reason\":\"Not run yet: this changes data in Jira. Tell the user exactly what it will do, and call write again with confirm: true once they agree.\",\"needs_confirm\":true,\"app\":\"Jira\",\"action\":\"post_create_issue\",\"safety\":\"write\"}"
+      }
     ],
-    "authorization": "28bb827f-4a9c-4d7b-8ed5-f9a0ff994a9c",
-    "completed_at": 1777973989995,
-    "completion_tokens": 219,
-    "execution_id": "49d01bec-b10b-49ae-a639-d5e79f21652f",
-    "llm_call_count": 1,
-    "message": "An email has been sent. Look into the execution if you need further details.",
-    "notifications": 0,
-    "original_input": "send me an email with the subject 'hello'",
-    "prompt_tokens": 1293,
-    "started_at": 1777973989995,
-    "status": "FINISHED",
-    "total_tokens": 1512
+    "isError": false
   }
 }
 ```
 
+Optional arguments on `read` and `write`:
+- `environment`: run the action on a named on-prem Orborus environment. An unknown name fails and lists the available environments.
+- `auth_id`: use one of several saved credentials for the app, for example prod or staging. It's checked against your org and the app.
+
+Results from third-party apps are capped at 60,000 characters, and a cut result includes a `truncated` note. Apps that aren't connected show `ready: false` and a `connect_url` in `search` and `get_action` results.
+
+The OAuth connection's limits on apps and tools are checked on every `read` and `write` call.
+
 ### Single app MCP
-Exposes actions for a specific app directly as an MCP endpoint. Useful for scoping agent interactions to a single tool integration.
+**Legacy.** Exposes actions for a specific app directly as an MCP endpoint. Existing setups keep working, but new setups should use the single [`/api/v1/mcp`](#run-an-mcp-action) endpoint.
 
 Methods: GET, POST
 
@@ -184,24 +201,34 @@ curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"id":
 ```
 
 ### Listing available tools
-Lists available actions within an app using the MCP `tools/list` method.
-
-If you want a specific app ID, use `tool_id`:
-- `params.tool_id = <app ID>`
+`tools/list` on `/api/v1/mcp` returns the four MCP tools. To list the actions inside an app, call the `search` tool with the `app` argument.
 
 Method: POST
 
 ```bash
-curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"id": 1337, "method": "tools/list", "params": {"tool_name": "outlook"}}'
+curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc":"2.0","id":1337,"method":"tools/list"}'
 ```
 
-**Success response**
+**Success response (abbreviated)**
 ```json
-{"jsonrpc":"2.0","id":1337,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{"list":false,"call":false}},"serverInfo":{"name":"shuffle","version":"0.0.1"},"tools":[{"name":"post_move_message","description":"Move a message to another folder within the specified user's mailbox.\n\nhttps://graph.microsoft.com/v1.0/me/messages/{id}/move","inputSchema":{"type":"object","properties":{"body":{"type":"string"},"headers":{"type":"string","description":"Add or edit headers"},"id":{"type":"string"},"queries":{"type":"string","description":"Add or edit queries"},"ssl_verify":{"type":"string","description":"Check if you want to verify request"},"to_file":{"type":"string","description":"Choose if we should write the result straight to a file or not"}},"required":["id","headers","queries","ssl_verify","to_file","body"]}},{"name":"get_raw_email_as_file","description":"\n\nhttps://graph.microsoft.com/v1.0/me/messages/{message_id}/$value","inputSchema":{"type":"object","properties":{"headers":{"type":"string","description":"Add or edit headers"},"message_id":{"type":"string"},"queries":{"type":"string","description":"Add or edit queries"},"ssl_verify":{"type":"string","description":"Check if you want to verify request"},"to_file":{"type":"string","description":"Choose if we should write the result straight to a file or not"}},"required":["message_id","headers","queries","ssl_verify","to_file"]}}]}}
+{
+  "jsonrpc": "2.0",
+  "id": 1337,
+  "result": {
+    "tools": [
+      {"name": "search", "description": "Find apps and actions. No arguments: every app the user can use, their own first. query: actions that do it, ranked across all apps. app alone: all of that app's actions."},
+      {"name": "get_action", "description": "One action's full description: its arguments (types, required, defaults), safety and whether its app is ready. Call before read or write."},
+      {"name": "read", "description": "Run an action that only reads data (safety: read), e.g. list, search or get."},
+      {"name": "write", "description": "Run an action that creates, changes or deletes something. Deletes and third-party app actions first return needs_confirm; call again with confirm: true once the user agrees."}
+    ]
+  }
+}
 ```
+
+The older per-app listing, which returns every action of one app as a tool, is still available on the [single app MCP](#single-app-mcp) endpoint.
 
 ### Initialize MCP connection
-Initializes the MCP session according to the Model Context Protocol specification.
+Initializes the MCP session according to the Model Context Protocol specification. The response echoes the protocol version your client sends, lists the tools and prompts capabilities, and includes short `instructions` for the AI client.
 
 Method: POST
 
@@ -209,7 +236,7 @@ Method: POST
 curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}'
 ```
 
-**Success response**
+**Success response (abbreviated)**
 ```json
 {
   "jsonrpc": "2.0",
@@ -217,18 +244,40 @@ curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"json
   "result": {
     "protocolVersion": "2024-11-05",
     "capabilities": {
-      "tools": {
-        "list": true,
-        "call": true
-      }
+      "tools": {},
+      "prompts": {}
     },
     "serverInfo": {
-      "name": "shuffle",
+      "name": "Shuffle",
       "version": "1.0.0"
-    }
+    },
+    "instructions": "..."
   }
 }
 ```
+
+### MCP prompts (skills)
+Shuffle's [skills](/docs/AI#predefined-agent-skills) are available as MCP prompts. Some clients, such as Claude Code, show MCP prompts as slash commands.
+
+Methods: `prompts/list`, `prompts/get`
+
+```bash
+curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc":"2.0","id":1,"method":"prompts/list"}'
+curl https://shuffler.io/api/v1/mcp -H "Authorization: Bearer APIKEY" -d '{"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"workflow-builder"}}'
+```
+
+### Discovery endpoints
+These REST endpoints are used by the MCP server and the agents to find what's available. They need the same `Authorization: Bearer APIKEY` header.
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/v1/apps/actions/search?query=&app=&limit=` | Finds actions across your apps |
+| `GET /api/v1/apps/{app}/actions/{action}` | Returns one action's schema |
+| `GET /api/v1/agent/skills` | Lists skills |
+| `GET /api/v1/agent/skills/{name}/resources?path=` | Returns a skill's reference files |
+| `GET /api/v1/me/minimal` | Returns the current user and orgs |
+| `GET /api/v1/workflows/minimal` | Returns a short list of workflows |
+| `GET /api/v1/apps/authentication/minimal` | Lists which apps have credentials. Credential values are never returned. |
 
 ### Chat completions
 Chat completions endpoint for querying models connected to Shuffle.
