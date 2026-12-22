@@ -67,3 +67,7 @@ The agent at [shuffler.io/agents](https://shuffler.io/agents) runs on the same e
 | Canada | `https://ca.shuffler.io/api/v1/mcp` |
 
 ![Adding the Shuffle MCP server as an HTTP connector](https://github.com/shuffle/shuffle-docs/blob/master/assets/shuffle_mcp_add_server.png?raw=true)
+
+## Learn more
+
+For the full details on agents, approvals, skills and connecting MCP clients, see the [AI documentation](https://shuffler.io/docs/AI).
