@@ -101,7 +101,7 @@ By default, the agent only gets the tools you attach to the prompt. This keeps c
 * **Credentials**: If an app needs an API key, the chip will show a warning. Click it to set up credentials in the side drawer without losing what you typed.
 * **Add a new tool on the spot**: If you need an API that is not in Shuffle yet, hit **Add App** and paste the documentation URL. Shuffle builds the OpenAPI spec and MCP tool on the spot in about 15 seconds (see [Adding new MCP tools](#adding-new-mcp-tools-and-generating-them-on-the-fly)).
 * **Remove tools**: Hover over any tool chip and click the remove mark.
-* **Approvals**: Picking a tool doesn't approve it. The agent still asks before it reads your data or changes anything (see [Approvals](#approvals)).
+* **Approvals**: Picking a tool pre-approves it: the agent can read and change data in that app without asking. Deletes and workflow runs still ask. Once you pick tools, the agent can only use those apps. With no tools picked, it can use any app in your catalog, and asks first (see [Approvals](#approvals)).
 
 #### LLM
 You can switch the model running your agent at any time:
@@ -198,7 +198,7 @@ The built-in skills ship with Shuffle. Your own integrations don't need a skill 
 
 1. **Create an App or Playbook**: Any integration in Shuffle, custom Python script, or sub-workflow can be exposed as an agent capability.
 2. **Attach it as a tool**: In [`/agents`](/agents), click `+ Tools` and add your app. The agent can then search for and use its actions.
-3. **Use it in a workflow**: Add the app under **Allowed MCPs** on the AI Agent node (see [Using Agents in Workflows](#using-agents-in-workflows)). Adding it doesn't approve it: the agent still asks before it reads or changes data, so an unattended run waits at that step until someone approves it.
+3. **Use it in a workflow**: Add the app under **Allowed MCPs** on the AI Agent node (see [Using Agents in Workflows](#using-agents-in-workflows)). Adding it pre-approves it, so an unattended run can read and change data in that app without waiting. Deletes and workflow runs still ask, and an unattended run waits at those steps until someone approves them.
 4. **Deploy**: Run it manually in `/agents`, trigger it from an incoming webhook, or schedule it to run as a background monitor.
 
 ## Debugging, Control & Transparency
@@ -367,7 +367,7 @@ Shuffle gives operators granular governance over how agents deliberate and act:
   - `medium`: Default balanced mode for incident triage and investigation.
   - `high`: Deep recursive planning that cross-references multiple data sources and tests intermediate hypotheses.
 - **Clarifying Questions**: When input data is ambiguous or required parameters are missing, the agent emits an `ask` decision, pauses in `WAITING` status, and presents a structured question.
-- **Action Approvals**: Before the agent reads your data or changes anything, Shuffle pauses the run and asks you to approve it. See [Approvals](#approvals).
+- **Action Approvals**: Before the agent reads or changes data in an app you haven't added as a tool, and before any delete or workflow run, Shuffle pauses the run and asks you to approve it. See [Approvals](#approvals).
 - **Continuations**: After an execution finishes, operators can type follow-up questions or corrective prompts in the continuation field to keep the conversation going without losing state.
 
 ### Approvals
@@ -379,6 +379,8 @@ When a step needs approval, the run pauses and shows an approval card with the a
 ![Shuffle Agent asking for approval before creating a Datadog notebook](https://github.com/shuffle/shuffle-docs/blob/master/assets/shuffle_agent_approval.png?raw=true)
 
 #### What gets asked, and what one approval covers
+
+These rules apply when the agent uses an app you haven't added as a tool. For apps you've added, see [Apps you add are pre-approved](#apps-you-add-are-pre-approved).
 
 | Step type | Asks? | One approval covers |
 |---|---|---|
@@ -408,9 +410,16 @@ The agent is told not to retry it or do the same thing another way. That step is
 
 If the last attempt of an approved step timed out, Shuffle asks again, even though the step was approved before. The approval card warns: *"The last attempt timed out and may have gone through. Check before approving."* Check the target app before you approve again.
 
-#### Adding an app doesn't approve it
+#### Apps you add are pre-approved
 
-Adding an app as a tool on [`/agents`](/agents), or under **Allowed MCPs** on the AI Agent node, makes it available to the agent. It doesn't approve anything: the agent still asks for approval following the rules above.
+Adding an app as a tool on [`/agents`](/agents), or under **Allowed MCPs** on the AI Agent node, is your approval for the agent to use it. Reads and changes in that app run without asking.
+
+Two kinds of steps still ask, even for apps you've added:
+
+- **Deletes:** every time, one call per approval.
+- **Running a workflow:** following the rules in the table above.
+
+Picking tools also limits the agent to those apps. If you want the agent to ask before every read and change, don't pick any tools: it can then use any app in your catalog, and asks following the table above.
 
 ### How Shuffle decides if an action reads, writes or deletes
 
@@ -498,18 +507,22 @@ The server exposes exactly four tools. Your AI asks Shuffle what it needs, then 
 | `search` | With no arguments, lists the apps you can use. With a `query`, finds matching actions ranked across all apps. With only an `app`, lists that app's actions. |
 | `get_action` | Returns one action's exact arguments, its safety level (read, write or delete), whether the app is ready, and a `connect_url` if it isn't. Call it before `read` or `write`. |
 | `read` | Runs actions that only look at data. It refuses anything that isn't a read and tells the client to use `write`. |
-| `write` | Runs everything else. It returns `needs_confirm` for deletes and for any change in a third-party app. The client tells you what will happen, and calls `write` again with `confirm: true` once you agree. |
+| `write` | Runs everything else. Changes in Shuffle's own apps, such as building a workflow or creating an incident, run right away. Deletes, and any change in a third-party app, return `needs_confirm`: the client should tell you what will happen, and call `write` again with `confirm: true` once you agree. |
 
-Shuffle's own features are available through the same four tools: workflows and the workflow builder, incidents, vulnerabilities, files, users and orgs.
+Shuffle's own features are available through the same four tools: workflows and the workflow builder, incidents, vulnerabilities, files, users and orgs. Which of these you see depends on the apps available in your region.
 
 #### Optional arguments
 
 - `environment`: Runs the action on a named on-prem Orborus environment, so data that has to stay on-prem stays on-prem. An unknown name fails and lists the available environments.
 - `auth_id`: Picks one of several saved credentials for the same app, such as prod and staging Jira. It's checked against your org and the app.
 
+Both apply to third-party apps only. Shuffle's own apps run inside Shuffle and ignore them.
+
+To run a whole workflow on an on-prem environment, set `execution_environment` when the workflow builder creates it. Every node it adds then runs there. Choosing a different location for each node, to mix cloud and on-prem in one workflow, isn't supported over MCP yet.
+
 #### Results
 
-- Results from third-party apps are capped at 60,000 characters. When a result is cut, it includes a `truncated` note telling the client to narrow the request.
+- Results from third-party apps are capped at about 60,000 characters (60,000 bytes). When a result is cut, it includes a `truncated` note telling the client to narrow the request.
 - A `needs_confirm` result is not marked as an error.
 - Items the AI creates, like a workflow or an incident, can come back with a resource link, if their app supports it.
 
@@ -523,7 +536,11 @@ Every call runs as you, in your active Shuffle org. The OAuth connection's limit
 
 #### Reads, writes and approvals
 
-Over MCP, reads run right away. Writes and deletes only run once they're confirmed. The [Shuffle Agent](#approvals) works differently: it also asks before reads, once per account per chat.
+Over MCP, reads and changes in Shuffle's own apps run right away. Deletes, and changes in third-party apps, only run once they're confirmed.
+
+**The Shuffle Agent and MCP handle approvals differently.** The [Shuffle Agent](#approvals) has approvals built into Shuffle's backend: Shuffle holds the step and runs it only after a person approves it, and the AI can't get around that. Over MCP, `needs_confirm` is only a nudge to the AI. It tells your AI client to check with you first, but the client sends `confirm: true` itself, and Shuffle can't tell whether a person agreed. Proper approvals for Shuffle MCP, enforced by Shuffle the same way as for the Shuffle Agent, are coming soon. Until then, if a person has to approve each step, use the Shuffle Agent.
+
+The single `/api/v1/mcp` endpoint is available on Shuffle Cloud. It isn't in the self-hosted release yet.
 
 #### Skills as MCP prompts
 
@@ -668,7 +685,7 @@ You can drag and drop AI Agents as native nodes inside any Shuffle workflow canv
 ### 2. Configure the Node
 Click on the node to configure its parameters in the right-hand panel:
 - **Input Prompt (`input`)**: Natural language instructions for the agent. Use workflow variable substitution (e.g. `Investigate alert: $webhook.body.details and check $webhook.body.ip in VirusTotal`).
-- **Allowed MCPs**: Restrict the agent's tool access to specific apps (e.g. only allow `virustotal` and `jira`). Adding an app here doesn't approve it. The agent still asks for approval following the [Approvals](#approvals) rules, so an unattended run that reaches such a step waits until someone approves it.
+- **Allowed MCPs**: Restrict the agent's tool access to specific apps (e.g. only allow `virustotal` and `jira`). Adding an app here also pre-approves it, so the agent reads and changes data there without asking. Deletes and workflow runs still ask, and an unattended run that reaches one waits until someone approves it (see [Approvals](#approvals)).
 - **Reasoning Effort**: Choose between `minimal`, `low`, `medium`, or `high`.
 - **Environment**: Designate execution on Shuffle Cloud or a local on-premises worker.
 
@@ -767,7 +784,7 @@ All AI and Agent features in Shuffle can be accessed programmatically via REST a
 
   | Message | What it means |
   |---|---|
-  | `needs_confirm` / "Not run yet: this changes data in X" | Normal. Approve it in your AI client. |
+  | `needs_confirm` / "Not run yet: this changes data in X" | Normal. It's a nudge for your AI client to check with you before it confirms. Shuffle doesn't enforce it yet (see [Reads, writes and approvals](#reads-writes-and-approvals)). |
   | "X is a write action. Use write." (or "a destructive action") | The client used `read` for something that changes data. |
   | `ready: false` and a `connect_url` | Connect the app in Shuffle. |
   | "This connection isn't allowed to use X" | This connection is limited to certain apps or tools. Remove the connector and add it again, or ask your Shuffle admin. |
