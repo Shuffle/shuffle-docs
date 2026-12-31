@@ -39,7 +39,7 @@ Workflows are at the core of Shuffle, together with apps. Workflows attach App a
 	- Talk to others: can any part of it be improved? E.g. reducing the amount of nodes, or improving the text provided to analysts.
 7. Release!
 	- Share the workflow with the community. Share the workflow with the community by clicking "Publish Workflow". This will automatically clean up authentication and certain fields, before putting it in our searchable Workflows, and sharing information Discord, Twitter and other social media platforms. 
-	- Publish the Workflow(s) on [Github](github.com/frikky/shuffle-workflows)
+	- Publish the Workflow(s) on [Github](https://github.com/frikky/shuffle-workflows)
 
 ## What happens next?
 Someone from the Shuffle team will validate the Workflow you submitted and accept it. More about how we do testing can be found in our  [testing documentation](https://github.com/frikky/shuffle-docs/blob/master/handbook/engineering/testing.md).
